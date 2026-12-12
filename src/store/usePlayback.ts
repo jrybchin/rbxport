@@ -227,7 +227,7 @@ export function reasonFrom(error: unknown): string {
   return FALLBACK;
 }
 
-export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK, renderPosition = true, loadIntent = 0): Playback {
+export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK, renderPosition = true, loadIntent = 0, pauseOnLoad = false): Playback {
   const [playing, setPlaying] = useState(false);
   const [confirmedPlayOrder, setConfirmedPlayOrder] = useState<number | null>(null);
   const enginePlaying = useRef(false);
@@ -644,6 +644,7 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
       // PLAY/PAUSE belongs to the deck, not to the file. Loading another
       // track while PLAY is engaged starts that track as soon as it is ready;
       // loading on a stopped deck leaves it cued.
+      if (pauseOnLoad) desiredPlaying.current = false;
       desiredDelay.current = null;
       beginLoad(trackId, false);
       return;
@@ -671,7 +672,7 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
     setError(null);
     emit(0);
     void getBackend().then((backend) => backend.deckUnload(DECK)).catch((failure) => setError(reasonFrom(failure)));
-  }, [trackId, loadIntent, beginLoad, emit, DECK, setPosition, publishOwner, confirmEnginePlaying]);
+  }, [trackId, loadIntent, pauseOnLoad, beginLoad, emit, DECK, setPosition, publishOwner, confirmEnginePlaying]);
 
   // One frame loop for the whole player, running only while audio is, so an
   // idle window schedules nothing.

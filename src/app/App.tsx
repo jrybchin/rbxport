@@ -2602,9 +2602,9 @@ function AppBody() {
 
   const [extension, setExtension] = useState({ busy: false, epoch: -1, pending: new Map<string, string>() });
   const extensionRunning = useRef(false);
-  // A replacement keeps the collection ID. Reset only affected players so
-  // cue, artwork and grid hooks read the new media even with that same ID.
-  const [deckRevision, setDeckRevision] = useState({ a: 0, b: 0 });
+  // Keep the transport and its subscriptions mounted during replacement.
+  // Only this load starts paused. Ordinary loads still follow deck play state.
+  const [pausedLoad, setPausedLoad] = useState({ a: -1, b: -1 });
   const reopenExtendedTrack = useEventCallback((row: RowDto, epoch: number) => {
     if (libraryReadyEpoch.current !== epoch) return;
     const a = playerTrack?.id === row.id;
@@ -2612,9 +2612,11 @@ function AppBody() {
     if (!a && !b) return;
     if (a) setPlayerTrack(row);
     if (b) setPlayerTrackB(row);
-    const bump = (n: { a: number; b: number }) => ({ a: n.a + Number(a), b: n.b + Number(b) });
-    setLoadIntents(bump);
-    setDeckRevision(bump);
+    setPausedLoad(current => ({
+      a: a ? loadIntents.a + 1 : current.a,
+      b: b ? loadIntents.b + 1 : current.b,
+    }));
+    setLoadIntents(current => ({ a: current.a + Number(a), b: current.b + Number(b) }));
   });
   useEffect(() => {
     if (!menuReady) return;
@@ -3717,7 +3719,7 @@ function AppBody() {
               nobody has touched a fader for playing at the level of its file. */}
           {deckCount(layout) > 1 ? <MixerStrip onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
           <Player
-            key={`a-${deckRevision.a}`}
+            pauseOnLoad={pausedLoad.a === loadIntents.a}
             track={playerTrack}
             loadIntent={loadIntents.a}
             drawing={playerTrack !== null && drawingIds.has(playerTrack.id)}
@@ -3760,7 +3762,7 @@ function AppBody() {
           />
           {deckCount(layout) > 1 ? (
             <Player
-              key={`b-${deckRevision.b}`}
+              pauseOnLoad={pausedLoad.b === loadIntents.b}
               deck="b"
               track={playerTrackB}
               loadIntent={loadIntents.b}

@@ -212,6 +212,13 @@ pub async fn commit_extension(
         let loaded = reload(app.clone(), Arc::clone(&state)).await;
         if loaded.is_ok() {
             announce_history(&app, &state);
+            // Replacements retain their ID. Publish the new analysis only
+            // after the index points to its DAT, EXT and 2EX files.
+            if let Ok(Some(report)) = &result {
+                for track in &report.existing {
+                    let _ = tauri::Emitter::emit(&app, "analysis:changed", &track.id);
+                }
+            }
         }
         loaded.map(|_| ())
     } else {

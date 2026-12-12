@@ -134,6 +134,7 @@ export interface PlayerProps {
   track: RowDto | null;
   /** A successful explicit Load, separate from row metadata and remounts. */
   loadIntent?: number;
+  pauseOnLoad?: boolean;
   /** Which engine deck this drives. The 2-player layout adds a second. */
   deck?: DeckId;
   /**
@@ -908,14 +909,14 @@ function CueName({ cue, renaming, setRenaming, canEdit, onSave }: {
 export const Player = memo(function Player({
   track, onEject, onError, onAnalyse, onDropTrack, onLoadSelected, onSkipTrack, selectedTrackId = null,
   onExportTrack, devices = [], onExportLoop,
-  dragging = false, deck = "a", loadIntent = 0,
+  dragging = false, deck = "a", loadIntent = 0, pauseOnLoad = false,
   simple = false, transportSlot, flipped = false, dual = false, publishZoom, onWheelZoom,
   bars: linkedBars, onBars, jumpSize: linkedJump, onJumpSize,
   publishSync, peerSync, isMaster = false, onMaster, synced = false, syncOn = synced, onSyncToggle, onStartPlaying, onMasterPlayback, onLoadedTrack,
   leaderBpmX100 = null, onPlayingBpm, onKeyShift, onGridNudge, publishGridFollow, readOnly = false,
   drawing = false,
 }: PlayerProps) {
-  const playback = usePlayback(track?.id ?? null, deck, false, loadIntent);
+  const playback = usePlayback(track?.id ?? null, deck, false, loadIntent, pauseOnLoad);
   useEffect(() => { onLoadedTrack?.(playback.loadedTrack); }, [onLoadedTrack, playback.loadedTrack]);
   /*
    * Pitch Bend + and - (#622): the speed moves while the key is down and

@@ -37,6 +37,7 @@ let deck: Playback;
 let track: string | null = "track-a";
 let engineState: Tick = emptyTick;
 let intent = 0;
+let pauseOnLoad = false;
 let loaded: (event: DeckEvent) => void;
 let loadListeners: Set<(event: DeckEvent) => void>;
 let tick: (value: Tick) => void;
@@ -85,7 +86,7 @@ function backend(): Backend {
 }
 
 function Probe() {
-  deck = usePlayback(track, "b", true, intent);
+  deck = usePlayback(track, "b", true, intent, pauseOnLoad);
   return null;
 }
 
@@ -111,6 +112,7 @@ beforeEach(async () => {
   unloads = 0;
   tickSubscriptions = 0;
   intent = 0;
+  pauseOnLoad = false;
   sent = [];
   tempoWrites = [];
   tempoResult = done;
@@ -522,6 +524,22 @@ it("restarts a deliberate same-track load while an unchanged render keeps its po
   finish(loads[1]!); await settle();
   expect(deck.loadedTrack).toEqual([first.track, loads[1]!.id]);
   expect(deck.playing).toBe(false);
+});
+
+it("loads replacement audio paused and accepts the first Play without switching tracks", async () => {
+  finish(loads[0]!); await settle();
+  act(() => deck.toggle()); await settle();
+  expect(sent).toEqual(["play"]);
+  pauseOnLoad = true;
+  intent++;
+  await select(track); await settle();
+  finish(loads[1]!); await settle();
+  expect(deck.playing).toBe(false);
+  expect(sent).toEqual(["play"]);
+  expect(tickSubscriptions).toBe(1);
+  act(() => deck.toggle()); await settle();
+  expect(sent).toEqual(["play", "play"]);
+  expect(deck.loadedTrack).toEqual([track, loads[1]!.id]);
 });
 
 it("keeps ordinary playing-load behavior on explicit reload and does not repeat it on remount", async () => {
