@@ -10,6 +10,8 @@
 
 Use **Extend Track** or **File > Extend File** for a new version. **Extend and Replace** opens a preview. Click **Replace in RBXport** above the waveforms to permanently replace the original without a confirmation dialog. Closing with **X** cancels replacement. The original is deleted only after the new file and library update succeed. There is no audio backup or undo. Close rekordbox and check the active library first.
 
+When you replace a loaded collection track, the matching decks stop and reload the new version paused. The Preview column and the upper deck overview use softer waveform colors behind the cue markers.
+
 Hot cues, memory cues and loops move with the kept audio. A trim skips points outside that audio and loops cut at either end. Replacement removes those markers from the updated entry. A separate version leaves the original unchanged.
 
 The adapter reads absolute paths from environment variables or a local `track-extender.json` beside the executable. Set `TRACK_EXTENDER_HOME` to the engine folder with `run.py`, `TRACK_EXTENDER_GPU_PYTHON` to the GPU interpreter, `TRACK_EXTENDER_WORKSPACE` to its dedicated workspace and optionally `TRACK_EXTENDER_FFMPEG_BIN` to the FFmpeg directory. Keep machine-specific settings out of version control.

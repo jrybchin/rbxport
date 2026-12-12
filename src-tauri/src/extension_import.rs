@@ -1,7 +1,7 @@
 //! Session-local export receipts. The webview can redeem a ticket, never
 //! supply a filesystem path, timing offset or deletion target.
 use crate::commands::{announce_history, blocking, reload, write_error};
-use crate::dto::{ImportReportDto, ImportedTrackDto};
+use crate::dto::{ImportReportDto, ImportedTrackDto, RowDto};
 use crate::error::{AppError, AppResult, ErrorKind};
 use crate::state::AppState;
 use rbl_core::durable::{file_identity_at, FileIdentity};
@@ -198,24 +198,46 @@ pub async fn commit_extension(
     app: tauri::AppHandle,
     state: State<'_, Arc<AppState>>,
     ticket: String,
+    reloaded: tauri::ipc::Channel<RowDto>,
 ) -> AppResult<Option<ImportReportDto>> {
     let current = Arc::clone(&state);
     let handle = app.clone();
-    let result = blocking("commit_extension", move || {
-        commit(&handle, &current, ticket)
+    let (result, released) = blocking("commit_extension", move || {
+        let mut released = None;
+        let result = commit(&handle, &current, ticket, &mut released);
+        Ok((result, released))
     })
     .await?;
-    if result.as_ref().is_some_and(|r| r.imported > 0) {
-        reload(app.clone(), Arc::clone(&state)).await?;
-        announce_history(&app, &state);
+    let refresh = if matches!(&result, Ok(Some(r)) if r.imported > 0) {
+        let loaded = reload(app.clone(), Arc::clone(&state)).await;
+        if loaded.is_ok() {
+            announce_history(&app, &state);
+        }
+        loaded.map(|_| ())
+    } else {
+        Ok(())
+    };
+    // Reopen the committed row, or the unchanged original on a failed write.
+    if let Some((database, id)) = released {
+        if state.location().is_ok_and(|loc| loc.master_db == database) {
+            if let Ok(library) = state.library() {
+                if let Some(index) = library.row_of(&id) {
+                    if let Some(row) = crate::state::rows_to_dto(&library, &[index], 0).pop() {
+                        let _ = reloaded.send(row);
+                    }
+                }
+            }
+        }
     }
-    Ok(result)
+    refresh?;
+    result
 }
 
 fn commit(
     handle: &tauri::AppHandle,
     current: &AppState,
     ticket: String,
+    released: &mut Option<(PathBuf, String)>,
 ) -> AppResult<Option<ImportReportDto>> {
     let _single = COMMIT
         .try_lock()
@@ -271,19 +293,6 @@ fn commit(
     }
     if let Some(ref id) = owner {
         if task.replace
-            && handle
-                .state::<Arc<crate::player::Player>>()
-                .loaded_tracks
-                .lock()
-                .values()
-                .any(|t| t == id)
-        {
-            return Err(AppError::new(
-                ErrorKind::Busy,
-                "Unload this track from the decks before replacing it.",
-            ));
-        }
-        if task.replace
             && (handle.state::<Arc<crate::grid::GridEditor>>().is_locked(id)
                 || crate::grid::database_locked(&location, id)?)
         {
@@ -294,6 +303,29 @@ fn commit(
         }
     }
     crate::file_journal::recover(current.backup_dir(), &location)?;
+    if let Some(id) = owner.as_ref().filter(|_| task.replace) {
+        let player = handle.state::<Arc<crate::player::Player>>();
+        let mut sources = player.loaded_sources.lock();
+        let mut tracks = player.loaded_tracks.lock();
+        for deck in [rbl_deck::Deck::A, rbl_deck::Deck::B] {
+            if tracks.get(&deck) != Some(id)
+                || sources.get(&deck).is_some_and(|(_, track, _)| track != id)
+            {
+                continue;
+            }
+            *released = Some((task.database.clone(), id.clone()));
+            tracks.remove(&deck);
+            sources.remove(&deck);
+            if let Some(engine) = player.opened() {
+                engine.unload(deck);
+            }
+        }
+        drop(tracks);
+        drop(sources);
+        handle
+            .state::<Arc<crate::preview::Preview>>()
+            .release_track(id);
+    }
     let report = current
         .write(|writer| task.apply(writer, owner.as_deref()))
         .map_err(write_error)?;

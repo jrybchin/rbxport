@@ -87,3 +87,17 @@ describe("memory cue colours (#533)", () => {
     }
   });
 });
+
+it("offsets only a shared overview memory marker without moving its timestamp", () => {
+  for (const band of ["overview", "detail"] as const) {
+    act(() => root.render(
+      <CueMarkers band={band} totalMs={100_000} cues={[
+        cue({ id: "a", letter: "A", positionMs: 20_000 }),
+        cue({ id: "m", memory: true, positionMs: 20_000 }),
+        cue({ id: "n", memory: true, positionMs: 60_000 }),
+      ]} />,
+    ));
+    const moved = [...host.querySelectorAll<HTMLElement>("[data-shared-beat]")];
+    expect(moved.map(el => [el.dataset.cue, el.style.left])).toEqual(band === "overview" ? [["", "20%"]] : []);
+  }
+});

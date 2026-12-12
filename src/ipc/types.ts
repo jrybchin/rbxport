@@ -492,7 +492,7 @@ export interface Backend {
   /** Adds these files to the library: the Explorer's Import To Collection. */
   importPaths(paths: string[]): Promise<ImportReport>;
   /** Render a new WAV from a local library track. The caller owns the import. */
-  commitExtension(ticket: string): Promise<ImportReport | null>;
+  commitExtension(ticket: string, onReload?: (row: RowDto) => void): Promise<ImportReport | null>;
   extendTrack(trackId: string, onExport: (ticket: string) => void, replace: boolean): Promise<string | null>;
   /** Pick a local source without adding it to the library. Null on cancellation. */
   extendFile(onExport: (ticket: string) => void, replace: boolean): Promise<string | null>;

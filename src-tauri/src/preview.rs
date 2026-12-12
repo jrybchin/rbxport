@@ -205,6 +205,19 @@ impl Preview {
         self.player.set_limiter(limiter);
     }
 
+    /// A paused row preview can still hold the recording open on Windows.
+    pub(crate) fn release_track(&self, id: &str) {
+        let _starting = self.starting.lock();
+        let mut track = self.track.lock();
+        if track.as_deref() == Some(id) {
+            self.request.fetch_add(1, Ordering::SeqCst);
+            *track = None;
+            if let Some(engine) = self.player.opened() {
+                engine.unload(PREVIEW_DECK);
+            }
+        }
+    }
+
     /// Stops the preview where it is. The track stays held, so a click on it
     /// again starts at once.
     ///

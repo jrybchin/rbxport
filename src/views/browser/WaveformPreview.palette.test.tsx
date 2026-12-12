@@ -72,7 +72,7 @@ beforeEach(async () => {
     beginPath: () => { path = []; },
     moveTo: (x: number, y: number) => { path.push([x, y]); },
     lineTo: (x: number, y: number) => { path.push([x, y]); },
-    closePath: vi.fn(),
+    closePath: vi.fn(), stroke: vi.fn(), strokeRect: vi.fn(),
     fill: () => { memoryTriangles.push(path); },
   } as unknown as CanvasRenderingContext2D);
   const { __setBackend } = await import("@/ipc/client");
@@ -324,4 +324,13 @@ it("separates startup and live sizes and invalidates all heights for a changed t
   await drain();
   expect(read).toHaveBeenCalledTimes(6);
   expect(drawnHeight).toBe(40);
+});
+
+it("keeps overlapping library memory cues visible below badges and distant cues at the top", async () => {
+  showMarkers("shared-beat", "A", {device: false, memoryPositions: [3000, 150000]});
+  await drain();
+  expect(memoryTriangles).toEqual([
+    [[0, 7], [6, 7], [3, 11]],
+    [[57, 0], [63, 0], [60, 4]],
+  ]);
 });

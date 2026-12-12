@@ -114,7 +114,19 @@ mod windows {
             .access_mode(FILE_GENERIC_READ | DELETE | if create { FILE_GENERIC_WRITE } else { 0 })
             .share_mode(FILE_SHARE_READ)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-        let file = opts.open(path).map_err(|e| {
+        // Deck unload is queued on the audio worker. Allow its decoder time
+        // to close, without bypassing the exclusive lock on the source.
+        let mut opened = opts.open(path);
+        if !create {
+            for _ in 0..40 {
+                if !matches!(&opened, Err(e) if e.raw_os_error() == Some(32)) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+                opened = opts.open(path);
+            }
+        }
+        let file = opened.map_err(|e| {
             if e.kind() == io::ErrorKind::AlreadyExists {
                 DbError::Conflict(format!(
                     "{} already exists. Choose Create new or move that file first.",

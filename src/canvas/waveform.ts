@@ -690,11 +690,14 @@ export function drawPreviewCues(
 ): void {
   if (cues.length === 0 || durationMs <= 0 || width <= 0) return;
   const size = PREVIEW_BADGE * dpr;
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 1.5 * dpr;
   ctx.font = `700 ${PREVIEW_BADGE_FONT * dpr}px ${UI_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [letter, positionMs, colour] of cues) {
     const x = previewBadgePixelLeft(positionMs, durationMs, width, size);
+    ctx.strokeRect(x, 0, size, size);
     ctx.fillStyle = colour ?? CUE_HOT;
     ctx.fillRect(x, 0, size, size);
     ctx.fillStyle = CUE_HOT_TEXT;
@@ -746,7 +749,7 @@ export function previewClickMs(
  */
 export function drawPreviewMemoryCues(
   ctx: CanvasRenderingContext2D, positions: readonly number[], durationMs: number, width: number, dpr: number,
-  colours: readonly number[] = [], deviceHotCues?: readonly PreviewCue[],
+  colours: readonly number[] = [], badges: readonly PreviewCue[] = [], device = false,
 ): void {
   if (durationMs <= 0 || width <= 0 || positions.length === 0) return;
   const half = 3 * dpr;
@@ -757,20 +760,25 @@ export function drawPreviewMemoryCues(
   for (const [index, position] of positions.entries()) {
     if (!Number.isFinite(position) || position < 0) continue;
     const pastDuration = position > durationMs;
-    if (pastDuration && (!deviceHotCues || position >= endOfFractionalSecond)) continue;
+    if (pastDuration && (!device || position >= endOfFractionalSecond)) continue;
     const own = memoryCueListColour(colours[index]);
     ctx.fillStyle = own ? memoryCueMarkerColour(own) : theme.color.cueHead.value;
-    const x = pastDuration ? Math.max(0, width - half) : Math.round(position / durationMs * width);
-    // A late hot cue can cover the entire right-edge triangle. Keep its
-    // badge in place and use the clear band below for the fractional cue.
-    const overlap = pastDuration && deviceHotCues?.some(([, at]) =>
-      previewBadgePixelLeft(at, durationMs, width, badgeSize) + badgeSize > x - half);
+    const x = Math.max(half, Math.min(width - half, Math.round(position / durationMs * width)));
+    // A memory cue at the same beat as a hot cue needs its own space.
+    const overlap = badges.some(([, at]) => {
+      const left = previewBadgePixelLeft(at, durationMs, width, badgeSize);
+      return left < x + half && left + badgeSize > x - half;
+    });
     const y = overlap ? badgeSize : 0;
     ctx.beginPath();
     ctx.moveTo(x - half, y);
     ctx.lineTo(x + half, y);
     ctx.lineTo(x, y + height);
     ctx.closePath();
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 1.8 * dpr;
+    ctx.lineJoin = "round";
+    ctx.stroke();
     ctx.fill();
   }
 }
@@ -794,6 +802,23 @@ export async function renderPreview(
   // The row preview: by default half height from the baseline, bands
   // stacked; centred when Full/Preview Waveform is set to Full.
   drawWave(ctx, data, w, h, palette, false, half);
+
+  // Soften the dense RGB stripes once per cached row. Cues and the
+  // playhead are painted separately and keep their full contrast.
+  if (palette === "rgb") {
+    ctx.globalCompositeOperation = "copy";
+    ctx.filter = `saturate(88%) blur(${0.39 * dpr}px)`;
+    ctx.drawImage(canvas, 0, 0);
+    ctx.filter = "none";
+  }
+  // Shade only the waveform pixels, leaving gaps and selected rows clear.
+  const shade = ctx.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, "rgba(0,0,0,0.72)");
+  shade.addColorStop(0.42, "rgba(0,0,0,0.34)");
+  shade.addColorStop(1, "rgba(0,0,0,0.08)");
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, w, h);
 
   // An ImageBitmap blits faster than a canvas element; fall back where the
   // browser lacks it rather than failing to draw at all.

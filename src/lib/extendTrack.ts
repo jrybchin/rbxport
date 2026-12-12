@@ -16,6 +16,7 @@ export async function extendIntoCollection(
   onImported?: (report: import("@/ipc/types").ImportReport, title: string) => Promise<void>,
   onFailure?: (error: unknown) => void,
   replace = false,
+  onReload?: (row: import("@/ipc/types").RowDto) => void,
 ) {
   checkWritable();
   let saved = replace ? undefined : pending.get(trackId);
@@ -35,7 +36,9 @@ export async function extendIntoCollection(
     if (replace) pending.delete(trackId);
     else pending.set(trackId, path);
     checkWritable();
-    const report = await backend.commitExtension(path);
+    const report = replace && onReload
+      ? await backend.commitExtension(path, onReload)
+      : await backend.commitExtension(path);
     if (!report) { pending.delete(trackId); return null; }
     const track = report.tracks[0] ?? report.existing[0];
     if (!track) throw new Error(report.skipped[0] ?? "The extended track was not added to the collection.");

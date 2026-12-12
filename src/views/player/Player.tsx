@@ -431,6 +431,8 @@ export const CueMarkers = memo(function CueMarkers({
             key={cue.id || (cue.memory ? `m-${cue.positionMs}` : `h-${cue.letter}-${cue.positionMs}`)}
             className={cue.memory ? styles.memoryCue : styles.hotCue}
             data-band={band}
+            data-shared-beat={band === "overview" && cue.memory
+              && cues.some(other => !other.memory && other.positionMs === cue.positionMs) || undefined}
             data-cue={cue.memory ? "" : cue.letter}
             style={cueStyle(left, cue, hotCueColor)}
             title={tip(cue.memory ? "Memory cue" : `Hot cue ${cue.letter}`)}

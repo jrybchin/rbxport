@@ -305,6 +305,7 @@ describe("the hot cue badges on a row preview", () => {
     )[] = [];
     const ctx = {
       fillStyle: "",
+      strokeRect() {},
       font: "",
       textAlign: "",
       textBaseline: "",
@@ -449,7 +450,7 @@ describe("preview memory cues", () => {
     const points: number[][] = [];
     let fills = 0;
     const ctx = {
-      fillStyle: "", beginPath() {}, closePath() {},
+      fillStyle: "", beginPath() {}, closePath() {}, stroke() {},
       moveTo(x: number, y: number) { points.push([x,y]); },
       lineTo(x: number, y: number) { points.push([x,y]); },
       fill() { fills++; },
@@ -464,7 +465,7 @@ describe("preview memory cues", () => {
     const styles: string[] = [];
     const ctx = {
       set fillStyle(value: string) { styles.push(value); }, get fillStyle() { return styles.at(-1) ?? ""; },
-      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+      beginPath() {}, closePath() {}, stroke() {}, moveTo() {}, lineTo() {},
       fill() {},
     };
     // Blue, none, Red, Pink, and a position with no colour sent at all.

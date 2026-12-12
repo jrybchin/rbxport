@@ -2602,6 +2602,20 @@ function AppBody() {
 
   const [extension, setExtension] = useState({ busy: false, epoch: -1, pending: new Map<string, string>() });
   const extensionRunning = useRef(false);
+  // A replacement keeps the collection ID. Reset only affected players so
+  // cue, artwork and grid hooks read the new media even with that same ID.
+  const [deckRevision, setDeckRevision] = useState({ a: 0, b: 0 });
+  const reopenExtendedTrack = useEventCallback((row: RowDto, epoch: number) => {
+    if (libraryReadyEpoch.current !== epoch) return;
+    const a = playerTrack?.id === row.id;
+    const b = playerTrackB?.id === row.id;
+    if (!a && !b) return;
+    if (a) setPlayerTrack(row);
+    if (b) setPlayerTrackB(row);
+    const bump = (n: { a: number; b: number }) => ({ a: n.a + Number(a), b: n.b + Number(b) });
+    setLoadIntents(bump);
+    setDeckRevision(bump);
+  });
   useEffect(() => {
     if (!menuReady) return;
     void getBackend().then(backend => backend.setMenuEnabled({
@@ -2629,7 +2643,7 @@ function AppBody() {
           await finishImport(backend, imported);
           if (libraryReadyEpoch.current === epoch) report((replace ? "Replaced in All Tracks: " : "Extended track in All Tracks: ") + title);
         },
-        error => refuse(errorMessage(error)), replace,
+        error => refuse(errorMessage(error)), replace, row => reopenExtendedTrack(row, epoch),
       );
       setNote(current => current?.busy && current.text === text ? null : current);
       return result?.track.id ?? null;
@@ -3703,6 +3717,7 @@ function AppBody() {
               nobody has touched a fader for playing at the level of its file. */}
           {deckCount(layout) > 1 ? <MixerStrip onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
           <Player
+            key={`a-${deckRevision.a}`}
             track={playerTrack}
             loadIntent={loadIntents.a}
             drawing={playerTrack !== null && drawingIds.has(playerTrack.id)}
@@ -3745,6 +3760,7 @@ function AppBody() {
           />
           {deckCount(layout) > 1 ? (
             <Player
+              key={`b-${deckRevision.b}`}
               deck="b"
               track={playerTrackB}
               loadIntent={loadIntents.b}

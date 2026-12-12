@@ -366,7 +366,12 @@ async function realBackend(): Promise<Backend> {
       return invoke<ImportReport>("import_files", { paths: picked });
     },
     importPaths: (paths) => invoke<ImportReport>("import_files", { paths }),
-    commitExtension: ticket => invoke<ImportReport | null>("commit_extension", { ticket }),
+    commitExtension: async (ticket, onReload) => {
+      const { Channel } = await import("@tauri-apps/api/core");
+      return invoke<ImportReport | null>("commit_extension", {
+        ticket, reloaded: new Channel<RowDto>(row => onReload?.(row)),
+      });
+    },
     extendTrack: async (trackId, onExport, replace) => {
       const { Channel } = await import("@tauri-apps/api/core");
       return invoke<string | null>("extend_track", { trackId, replace, exports: new Channel<string>(onExport) });
