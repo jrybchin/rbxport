@@ -6,6 +6,12 @@
 
 # rbxport
 
+**Windows integration branch.** The Track Extender commands require a separately installed local engine. This repository contains the desktop adapter only. The downloads below are upstream releases.
+
+Use **Extend Track** or **File > Extend File** for a new version. **Extend and Replace** opens a preview. Closing it after a successful render permanently replaces the original without a confirmation dialog. The original is deleted only after the new file and library update succeed. There is no audio backup or undo. Close rekordbox and check the active library first.
+
+The adapter reads absolute paths from environment variables or a local `track-extender.json` beside the executable. Set `TRACK_EXTENDER_HOME` to the engine folder with `run.py`, `TRACK_EXTENDER_GPU_PYTHON` to the GPU interpreter, `TRACK_EXTENDER_WORKSPACE` to its dedicated workspace and optionally `TRACK_EXTENDER_FFMPEG_BIN` to the FFmpeg directory. Keep machine-specific settings out of version control.
+
 rbxport is a music library management app inspired by rekordbox. It keeps its
 feature set deliberately small, aiming for a faster, simpler user experience.
 

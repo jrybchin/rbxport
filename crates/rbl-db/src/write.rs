@@ -90,6 +90,8 @@
 pub mod auto_gain;
 pub mod mapped_paths;
 
+mod extension;
+
 use std::path::{Path, PathBuf};
 
 use rbl_core::ids::{Rng, MAX_CONTENT_ID, MAX_CUE_ID, MAX_PLAYLIST_ID};

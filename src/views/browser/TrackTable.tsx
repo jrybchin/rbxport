@@ -977,7 +977,7 @@ export interface TrackTableProps {
   /** Analyse whatever is selected. */
   onAnalyse?: () => void;
   /** The main browser can extend a single collection track. */
-  onExtendTrack?: (trackId: string) => Promise<string | null>;
+  onExtendTrack?: (trackId: string, replace: boolean) => Promise<string | null>;
   extending?: boolean;
   pendingExtensions?: ReadonlyMap<string, string> | undefined;
   /** Right-click actions the table cannot do itself. */
@@ -2837,9 +2837,10 @@ export const TrackTable = memo(function TrackTable({
               case "analyse":
                 runCommand("analyseSelection", { scope: listScope });
                 break;
+              case "replaceTrack":
               case "extendTrack":
                 if (onlySelected && onExtendTrack && !extending && !readOnly) {
-                  void onExtendTrack(onlySelected).then(track => locateExtension(track, selection.ids));
+                  void onExtendTrack(onlySelected, action === "replaceTrack").then(track => locateExtension(track, selection.ids));
                 }
                 break;
               case "showInformation":

@@ -2606,13 +2606,14 @@ function AppBody() {
     if (!menuReady) return;
     void getBackend().then(backend => backend.setMenuEnabled({
       "extend-file": sessionReady && !extension.busy,
+      "replace-file": sessionReady && !extension.busy,
     })).catch(() => {});
   }, [menuReady, sessionReady, extension.busy]);
   const checkExtension = useEventCallback((epoch: number) => {
     if (epoch !== libraryReadyEpoch.current || !sessionReady) throw new Error("The active library changed.");
     if (readOnly) throw new Error(refusal(advancedPrefs.protectLibrary));
   });
-  const extendTrack = useEventCallback(async (trackId: string) => {
+  const extendTrack = useEventCallback(async (trackId: string, replace: boolean = false) => {
     if (extensionRunning.current || !requireImportReady()) return null;
     extensionRunning.current = true;
     const epoch = playlistTree.epoch;
@@ -2628,7 +2629,7 @@ function AppBody() {
           await finishImport(backend, imported);
           if (libraryReadyEpoch.current === epoch) report("Extended track in All Tracks: " + title);
         },
-        error => refuse(errorMessage(error)),
+        error => refuse(errorMessage(error)), replace,
       );
       setNote(current => current?.busy && current.text === text ? null : current);
       return result?.track.id ?? null;
@@ -2736,8 +2737,8 @@ function AppBody() {
       void importFromMenu();
       return;
     }
-    if (outcome.action === "extend-file") {
-      void extendTrack(PICK_FILE);
+    if (outcome.action === "extend-file" || outcome.action === "replace-file") {
+      void extendTrack(PICK_FILE, outcome.action === "replace-file");
       return;
     }
     if (outcome.action === "import-folder") {

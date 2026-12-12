@@ -57,6 +57,8 @@ describe("menu", () => {
   });
 
   it("only offers a file extension when the collection is writable", () => {
+    expect(resolveMenu("replace-file", true)).toHaveProperty("refused");
+    expect(resolveMenu("replace-file", false)).toEqual({ action: "replace-file" });
     expect(resolveMenu("extend-file", false)).toEqual({ action: "extend-file" });
     expect(resolveMenu("extend-file", true)).toHaveProperty("refused");
     expect(resolveMenu("extend-file", true, true)).toHaveProperty("refused");

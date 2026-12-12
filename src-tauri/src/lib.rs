@@ -10,6 +10,8 @@ pub mod webkit_baseline;
 mod windowfit;
 mod file_drop;
 mod track_extender;
+mod extension_disk;
+mod extension_import;
 mod system_dates;
 mod file_drag;
 mod startup;
@@ -562,7 +564,7 @@ pub fn run() {
                 window.app_handle().state::<Arc<crate::missing_files_request::Requests>>().window_closed(window.label());
             }
             if window.label() == MAIN_WINDOW && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                track_extender::stop();
+                track_extender::shutdown();
                 for label in [crate::preferences::WINDOW, crate::sync_window::WINDOW, crate::log_window::WINDOW, track_extender::WINDOW] {
                     if let Some(extra) = window.app_handle().get_webview_window(label) {
                         let _ = extra.close();
@@ -662,6 +664,7 @@ pub fn run() {
             commands::reveal_track,
             track_extender::extend_track,
             track_extender::extend_file,
+            extension_import::commit_extension,
             commands::set_master_level,
             commands::audio_devices,
             commands::set_audio_device,

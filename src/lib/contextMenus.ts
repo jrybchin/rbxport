@@ -17,6 +17,7 @@
 export type TrackAction =
   | "analyse"
   | "extendTrack"
+  | "replaceTrack"
   | "importToCollection"
   | "analysisLock"
   | "analysisUnlock"
@@ -549,6 +550,7 @@ export function deckMenu(state: DeckMenuState): readonly MenuRow<DeckAction>[] {
 const WRITES: ReadonlySet<string> = new Set([
   "analyse",
   "extendTrack",
+  "replaceTrack",
   "importToCollection",
   "createSmartPlaylist",
   "editSmartPlaylist",
@@ -587,7 +589,7 @@ export function enabled<A extends string>(
   // having something under it that is.
   if (entry.items) return entriesOf(entry.items).some((row) => enabled(row, context));
   if (entry.action === null) return false;
-  if (entry.action === "extendTrack" && !context.hasFile) return false;
+  if ((entry.action === "extendTrack" || entry.action === "replaceTrack") && !context.hasFile) return false;
   if (context.readOnly && (WRITES.has(entry.action) || entry.action.startsWith("addToPlaylist:") || entry.action.startsWith("deviceAddToPlaylist:"))) return false;
   if (context.loose === true && entry.needs !== "loose" && entry.needs !== "file" && entry.importsLoose !== true) {
     return entry.action.startsWith("loadPlayer");
@@ -663,6 +665,10 @@ export function trackMenuFor(
     menu.splice(at + 1, 0, {
       label: options.extension === "busy" ? "Extending track…" : options.extension === "retry" ? "Retry extended track import" : "Extend Track",
       action: options.extension === "busy" ? null : "extendTrack",
+      needs: "track",
+    }, {
+      label: "Extend and Replace…",
+      action: options.extension === "busy" ? null : "replaceTrack",
       needs: "track",
     });
   }

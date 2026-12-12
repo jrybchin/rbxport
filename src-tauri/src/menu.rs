@@ -263,6 +263,7 @@ fn build_with_labels<R: Runtime>(
         released,
     )
     .build(app)?;
+    let replace_file = MenuItemBuilder::with_id("replace-file", label(labels, "Extend and Replace File\u{2026}")).build(app)?;
     let extend_file = MenuItemBuilder::with_id("extend-file", label(labels, "Extend File…"))
         .build(app)?;
     // The folder counterpart of Import: one dialog picks a folder and every
@@ -339,6 +340,7 @@ fn build_with_labels<R: Runtime>(
         .item(&import)
         .item(&import_folder)
         .item(&extend_file)
+        .item(&replace_file)
         .item(&import_xml)
         .item(&import_itunes)
         .separator()

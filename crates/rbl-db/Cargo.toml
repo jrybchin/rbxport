@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 tempfile = "3"
+rbl-audio = { path = "../rbl-audio" }
+rbl-analysis = { path = "../rbl-analysis" }
 rbl-core = { path = "../rbl-core" }
 # For the BPM override, which retimes the track's beat grid in its analysis file.
 rbl-anlz = { path = "../rbl-anlz" }

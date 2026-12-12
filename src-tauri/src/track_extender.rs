@@ -1,4 +1,4 @@
-//! Render locally. The normal import command is the only collection writer.
+//! Render locally. Only the guarded extension importer can commit a revision.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,6 +14,16 @@ use tauri_plugin_dialog::DialogExt;
 use crate::commands::blocking;
 use crate::error::{AppError, AppResult, ErrorKind};
 use crate::state::AppState;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+static QUITTING: AtomicBool = AtomicBool::new(false);
+pub fn quitting() -> bool {
+    QUITTING.load(Ordering::Acquire)
+}
+pub fn shutdown() {
+    QUITTING.store(true, Ordering::Release);
+    stop();
+}
 
 static RENDER: Mutex<()> = Mutex::new(());
 static INPUT: Mutex<Option<std::process::ChildStdin>> = Mutex::new(None);
@@ -43,7 +53,8 @@ pub async fn extend_track(
     exports: Channel<String>,
     state: State<'_, Arc<AppState>>,
     track_id: String,
-) -> AppResult<()> {
+    replace: bool,
+) -> AppResult<Option<String>> {
     let state = Arc::clone(&state);
     blocking("extend_track", move || {
         if state.device_assets(&track_id).is_some() {
@@ -57,7 +68,7 @@ pub async fn extend_track(
             .audio_path_of(&track_id)
             .map(PathBuf::from)
             .ok_or_else(missing_source)?;
-        render(&app, &source, &exports)
+        render(&app, &source, &exports, replace, Some(track_id))
     })
     .await
 }
@@ -68,7 +79,11 @@ fn missing_source() -> AppError {
 
 /// The native picker also works before a track is in the collection.
 #[tauri::command]
-pub async fn extend_file(app: tauri::AppHandle, exports: Channel<String>) -> AppResult<()> {
+pub async fn extend_file(
+    app: tauri::AppHandle,
+    exports: Channel<String>,
+    replace: bool,
+) -> AppResult<Option<String>> {
     blocking("extend_file", move || {
         let picked = app
             .dialog()
@@ -80,9 +95,9 @@ pub async fn extend_file(app: tauri::AppHandle, exports: Channel<String>) -> App
                 ],
             )
             .blocking_pick_file();
-        let Some(file) = picked else { return Ok(()) };
+        let Some(file) = picked else { return Ok(None) };
         let source = file.into_path().map_err(|_| missing_source())?;
-        render(&app, &source, &exports)
+        render(&app, &source, &exports, replace, None)
     })
     .await
 }
@@ -137,7 +152,13 @@ fn failed(e: impl std::fmt::Display) -> AppError {
     AppError::new(ErrorKind::Malformed, format!("Track Extender: {e}"))
 }
 
-fn render(app: &tauri::AppHandle, source: &Path, exports: &Channel<String>) -> AppResult<()> {
+fn render(
+    app: &tauri::AppHandle,
+    source: &Path,
+    exports: &Channel<String>,
+    replace: bool,
+    track: Option<String>,
+) -> AppResult<Option<String>> {
     let _guard = RENDER.try_lock().map_err(|_| {
         AppError::new(
             ErrorKind::Busy,
@@ -147,6 +168,9 @@ fn render(app: &tauri::AppHandle, source: &Path, exports: &Channel<String>) -> A
     if !source.is_absolute() || !source.is_file() {
         return Err(missing_source());
     }
+    let location = app.state::<Arc<AppState>>().location()?;
+    let mut latest = None;
+    let user_closed = Arc::new(AtomicBool::new(false));
     let python = configured_path("TRACK_EXTENDER_GPU_PYTHON")?;
     let entry = configured_path("TRACK_EXTENDER_HOME")?.join("run.py");
     let workspace = configured_path("TRACK_EXTENDER_WORKSPACE")?;
@@ -180,6 +204,7 @@ fn render(app: &tauri::AppHandle, source: &Path, exports: &Channel<String>) -> A
         command.env("PATH", std::env::join_paths(paths).map_err(failed)?);
     }
     command
+        .env("RBXPORT_REPLACE", if replace { "1" } else { "0" })
         .env_remove("PYTHONPATH")
         .env("PYTHONIOENCODING", "utf-8")
         .args(["-B", "-s"])
@@ -251,7 +276,11 @@ fn render(app: &tauri::AppHandle, source: &Path, exports: &Channel<String>) -> A
                     .build()
                     .map_err(failed)?;
                 let _ = editor.hide_menu();
+                let closing = user_closed.clone();
                 editor.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::CloseRequested { .. }) && !quitting() {
+                        closing.store(true, Ordering::Release);
+                    }
                     if matches!(
                         event,
                         tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }
@@ -260,10 +289,25 @@ fn render(app: &tauri::AppHandle, source: &Path, exports: &Channel<String>) -> A
                     }
                 });
                 window = Some(editor);
+            } else if msg["pending"] == true && replace {
+                // Never fall back to an older revision after cancellation or failure.
+                latest = None;
             } else if msg["path"].is_string() && window.is_some() {
-                exports
-                    .send(checked_output(line.as_bytes(), &workspace, source)?)
-                    .map_err(failed)?;
+                let output = checked_output(line.as_bytes(), &workspace, source)?;
+                let ticket = crate::extension_import::Ticket::new(
+                    &location,
+                    source,
+                    track.clone(),
+                    output,
+                    msg,
+                    replace,
+                )?;
+                if replace {
+                    // The editor needs its working file for playback until it closes.
+                    latest = Some(ticket);
+                } else {
+                    exports.send(ticket.register()?).map_err(failed)?;
+                }
             }
         }
         if window.is_none() {
@@ -285,7 +329,12 @@ fn render(app: &tauri::AppHandle, source: &Path, exports: &Channel<String>) -> A
     if !status.success() {
         return Err(failed("Editor stopped unexpectedly"));
     }
-    Ok(())
+    if quitting() || !user_closed.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    latest
+        .map(crate::extension_import::Ticket::register)
+        .transpose()
 }
 
 #[derive(serde::Deserialize)]

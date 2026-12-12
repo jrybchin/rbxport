@@ -79,6 +79,10 @@ describe("trackMenuFor", () => {
       entriesOf(trackMenuFor(1, [], [], { extension: mode })).find(row => /extend/i.test(row.label))!;
     expect(entriesOf(trackMenuFor(1)).some(row => row.action === "extendTrack")).toBe(false);
     expect(extension("ready")).toMatchObject({ label: "Extend Track", action: "extendTrack" });
+    const replace = entriesOf(trackMenuFor(1, [], [], { extension: "ready" })).find(row => row.action === "replaceTrack")!;
+    expect(enabled(replace, OPEN)).toBe(true);
+    expect(enabled(replace, { ...OPEN, readOnly: true })).toBe(false);
+    expect(enabled(replace, { ...OPEN, hasFile: false })).toBe(false);
     expect(enabled(extension("ready"), OPEN)).toBe(true);
     expect(enabled(extension("ready"), { ...OPEN, loose: true })).toBe(false);
     expect(enabled(extension("ready"), { ...OPEN, hasFile: false })).toBe(false);

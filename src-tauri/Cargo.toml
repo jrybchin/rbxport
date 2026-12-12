@@ -24,6 +24,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 # Names a stick's analysis backups by their content (#660).
 blake3 = "1"
+sha2 = "0.10"
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

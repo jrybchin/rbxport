@@ -9,17 +9,18 @@ export const PICK_FILE = "extend-file";
  * whose reply was lost can then find the existing track without duplicating it.
  */
 export async function extendIntoCollection(
-  backend: Pick<Backend, "extendTrack" | "extendFile" | "importPaths" | "confirm">,
+  backend: Pick<Backend, "extendTrack" | "extendFile" | "commitExtension" | "confirm">,
   trackId: string,
   pending: Map<string, string>,
   checkWritable: () => void,
   onImported?: (report: import("@/ipc/types").ImportReport, title: string) => Promise<void>,
   onFailure?: (error: unknown) => void,
+  replace = false,
 ) {
   checkWritable();
-  let saved = pending.get(trackId);
+  let saved = replace ? undefined : pending.get(trackId);
   if (saved) {
-    const retry = await backend.confirm(`Retry importing the saved export?\n${saved}`, {
+    const retry = await backend.confirm("Retry importing the saved extension?", {
       yes: "Retry import", no: trackId === PICK_FILE ? "Choose file…" : "Render again",
     });
     if (!retry) {
@@ -31,9 +32,11 @@ export async function extendIntoCollection(
   // One editor can emit multiple revisions. Serialize writes, checking the
   // original library epoch and write permissions again on every export.
   async function add(path: string) {
-    pending.set(trackId, path);
+    if (replace) pending.delete(trackId);
+    else pending.set(trackId, path);
     checkWritable();
-    const report = await backend.importPaths([path]);
+    const report = await backend.commitExtension(path);
+    if (!report) { pending.delete(trackId); return null; }
     const track = report.tracks[0] ?? report.existing[0];
     if (!track) throw new Error(report.skipped[0] ?? "The extended track was not added to the collection.");
     pending.delete(trackId);
@@ -57,7 +60,7 @@ export async function extendIntoCollection(
   };
   let path;
   try {
-    path = await (trackId === PICK_FILE ? backend.extendFile(receive) : backend.extendTrack(trackId, receive));
+    path = await (trackId === PICK_FILE ? backend.extendFile(receive, replace) : backend.extendTrack(trackId, receive, replace));
   } finally {
     await writes;
   }
