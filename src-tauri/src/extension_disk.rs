@@ -37,6 +37,7 @@ pub(crate) fn replace<T>(
     _: &Path,
     _: &str,
     _: &str,
+    _: bool,
     _: impl FnOnce(&Path) -> Result<T>,
 ) -> Result<T> {
     Err(DbError::Conflict(
@@ -185,6 +186,7 @@ mod windows {
         export: &Path,
         source_hash: &str,
         output_hash: &str,
+        keep_export: bool,
         commit: impl FnOnce(&Path) -> Result<T>,
     ) -> Result<T> {
         local_path(source)?;
@@ -227,7 +229,11 @@ mod windows {
         // From this point the database references the verified destination. Do
         // not roll it back or retry the import if Windows refuses cleanup.
         let original_cleanup = remove(&original);
-        let export_cleanup = remove(&rendered);
+        let export_cleanup = if keep_export {
+            Ok(())
+        } else {
+            remove(&rendered)
+        };
         if original_cleanup.is_err() || export_cleanup.is_err() {
             let mut message = format!(
                 "Replaced with {}. Do not repeat the import.",
@@ -261,17 +267,45 @@ mod tests {
         let target = dir.path().join("Track (Extended).wav");
         fs::write(&source, b"song")?;
         fs::write(&export, b"result")?;
-        let id = replace(&source, &export, &hash(b"song"), &hash(b"result"), |path| {
-            assert_eq!(path, target);
-            assert_eq!(fs::read(path)?, b"result");
-            assert_eq!(fs::read(&source)?, b"song");
-            assert!(fs::write(path, b"race").is_err());
-            Ok(42)
-        })?;
+        let id = replace(
+            &source,
+            &export,
+            &hash(b"song"),
+            &hash(b"result"),
+            false,
+            |path| {
+                assert_eq!(path, target);
+                assert_eq!(fs::read(path)?, b"result");
+                assert_eq!(fs::read(&source)?, b"song");
+                assert!(fs::write(path, b"race").is_err());
+                Ok(42)
+            },
+        )?;
         assert_eq!(id, 42);
         assert_eq!(fs::read(target)?, b"result");
         assert!(!source.exists() && !export.exists());
         assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn reuse_keeps_an_export_owned_by_another_entry() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let source = dir.path().join("Track.wav");
+        let export = dir.path().join("Previous.wav");
+        fs::write(&source, b"song")?;
+        fs::write(&export, b"result")?;
+        let target = replace(
+            &source,
+            &export,
+            &hash(b"song"),
+            &hash(b"result"),
+            true,
+            |path| Ok(path.to_owned()),
+        )?;
+        assert!(!source.exists());
+        assert_eq!(fs::read(export)?, b"result");
+        assert_eq!(fs::read(target)?, b"result");
         Ok(())
     }
 
@@ -285,7 +319,7 @@ mod tests {
         fs::write(&export, b"result")?;
         let attempts = std::cell::Cell::new(0);
         let attempt = |before: &[u8], after: &[u8]| {
-            replace(&source, &export, &hash(before), &hash(after), |_| {
+            replace(&source, &export, &hash(before), &hash(after), false, |_| {
                 attempts.set(attempts.get() + 1);
                 Err::<(), _>(DbError::Conflict("locked library".into()))
             })
@@ -323,7 +357,15 @@ mod tests {
             .read(true)
             .open(&source)?;
         for path in [source.as_path(), Path::new("relative.wav")] {
-            assert!(replace(path, &export, &hash(b"song"), &hash(b"result"), |_| Ok(())).is_err());
+            assert!(replace(
+                path,
+                &export,
+                &hash(b"song"),
+                &hash(b"result"),
+                false,
+                |_| Ok(())
+            )
+            .is_err());
         }
         assert_eq!(fs::read_dir(dir.path())?.count(), 2);
         Ok(())

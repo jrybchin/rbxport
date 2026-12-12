@@ -1,6 +1,10 @@
 /* Geometry and colour come from design/tokens; nothing here is a literal. */
 .browser {
   display: grid;
+  /* Keep wide columns and sticky cells inside the list beside My Tag. */
+  grid-template-columns: minmax(0, 1fr);
+  isolation: isolate;
+  overflow: clip;
   /* The column header lives inside the scroller now, so it is not a row here.
      The middle row is the Track Filter bar, nothing when it is closed. */
   grid-template-rows: calc(var(--s-browser-head-h) + var(--s-browser-head-gap)) auto 1fr;

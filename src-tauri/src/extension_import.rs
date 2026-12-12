@@ -124,14 +124,13 @@ impl Ticket {
                 "Library or recording changed. Reopen the editor.".into(),
             ));
         }
-        if self.replace
+        // Restored previews may be in use by an earlier Create New import.
+        // Never remove that file when replacing the original collection row.
+        let keep_export = self.replace
             && writer
                 .library()
                 .extension_source_id(&self.output)?
-                .is_some()
-        {
-            return Err(DbError::Conflict("This export is already in the collection. Its file cannot be moved. Make a new adjustment before replacing.".into()));
-        }
+                .is_some();
         let mut commit = |file: &Path| {
             let outcome = if let Some(id) = owner {
                 writer.import_extension(id, &self.source, file, offset, start, end, self.replace)?
@@ -183,6 +182,7 @@ impl Ticket {
                 &self.output,
                 &r.source_sha256,
                 &r.output_sha256,
+                keep_export,
                 commit,
             )
         } else {

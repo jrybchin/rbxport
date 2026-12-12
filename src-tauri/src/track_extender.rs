@@ -170,7 +170,7 @@ fn render(
     }
     let location = app.state::<Arc<AppState>>().location()?;
     let mut latest = None;
-    let user_closed = Arc::new(AtomicBool::new(false));
+    let mut requested = false;
     let python = configured_path("TRACK_EXTENDER_GPU_PYTHON")?;
     let entry = configured_path("TRACK_EXTENDER_HOME")?.join("run.py");
     let workspace = configured_path("TRACK_EXTENDER_WORKSPACE")?;
@@ -276,11 +276,7 @@ fn render(
                     .build()
                     .map_err(failed)?;
                 let _ = editor.hide_menu();
-                let closing = user_closed.clone();
                 editor.on_window_event(move |event| {
-                    if matches!(event, tauri::WindowEvent::CloseRequested { .. }) && !quitting() {
-                        closing.store(true, Ordering::Release);
-                    }
                     if matches!(
                         event,
                         tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }
@@ -289,6 +285,15 @@ fn render(
                     }
                 });
                 window = Some(editor);
+            } else if msg["replace_request"] == true && replace && window.is_some() {
+                if latest.is_none() {
+                    return Err(failed(
+                        "No completed replacement. Reopen the editor and render again.",
+                    ));
+                }
+                // Release the worker's audio handles before committing on Windows.
+                requested = true;
+                break;
             } else if msg["pending"] == true && replace {
                 // Never fall back to an older revision after cancellation or failure.
                 latest = None;
@@ -329,7 +334,7 @@ fn render(
     if !status.success() {
         return Err(failed("Editor stopped unexpectedly"));
     }
-    if quitting() || !user_closed.load(Ordering::Acquire) {
+    if quitting() || !requested {
         return Ok(None);
     }
     latest

@@ -2627,7 +2627,7 @@ function AppBody() {
         async (imported, title) => {
           if (libraryReadyEpoch.current !== epoch) throw new Error("The active library changed.");
           await finishImport(backend, imported);
-          if (libraryReadyEpoch.current === epoch) report("Extended track in All Tracks: " + title);
+          if (libraryReadyEpoch.current === epoch) report((replace ? "Replaced in All Tracks: " : "Extended track in All Tracks: ") + title);
         },
         error => refuse(errorMessage(error)), replace,
       );
@@ -2638,7 +2638,7 @@ function AppBody() {
       const message = !retry ? "" : trackId === PICK_FILE
         ? "Export saved. Use File › Extend File… to retry import. "
         : "Export saved. Right-click the original track to retry import. ";
-      setNote({ text: message + errorMessage(error), failed: true, persistent: retry });
+      setNote({ text: message + errorMessage(error), failed: true, persistent: replace || retry });
       return null;
     } finally {
       extensionRunning.current = false;
