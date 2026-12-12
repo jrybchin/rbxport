@@ -62,10 +62,20 @@ struct Body {
 }
 
 impl Body {
-    fn shift(self, ms: i64, loop_end: bool) -> Result<i64> {
-        if ms < self.start || ms > self.end || (ms == self.end && !loop_end) {
-            return Err(refused("A cue or loop falls outside the retained body. Include the full recording and try again."));
+    // Source audio is [start, end). A loop can stop exactly at the cut,
+    // but it must start in retained audio. Never shorten a partial loop.
+    fn marker(self, start: i64, end: Option<i64>) -> Result<Option<(i64, Option<i64>)>> {
+        if !(self.start..self.end).contains(&start) || end.is_some_and(|t| t > self.end) {
+            return Ok(None);
         }
+        let shifted_end = match end {
+            Some(t) if t > 0 => Some(self.shift(t)?),
+            other => other,
+        };
+        Ok(Some((self.shift(start)?, shifted_end)))
+    }
+
+    fn shift(self, ms: i64) -> Result<i64> {
         ms.checked_add(self.offset)
             .filter(|v| (0..=i64::from(u32::MAX)).contains(v))
             .ok_or_else(|| refused("Cue time out of range."))
@@ -77,8 +87,7 @@ impl Body {
             .iter()
             .filter(|b| (self.start..self.end).contains(&i64::from(b.time_ms)))
         {
-            let time_ms =
-                u32::try_from(self.shift(i64::from(beat.time_ms), false)?).map_err(refused)?;
+            let time_ms = u32::try_from(self.shift(i64::from(beat.time_ms))?).map_err(refused)?;
             if beat.tempo_x100 == 0
                 || !(1..=4).contains(&beat.beat_number)
                 || beats.last().is_some_and(|b: &Beat| b.time_ms >= time_ms)
@@ -199,10 +208,16 @@ fn shift_bank_slots(tx: &Connection, id: &str, body: Body, usn: i64, stamp: &str
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for (slot, start, end) in slots {
-        let new_start = body.shift(start, false)?;
-        let new_end = match end {
-            Some(t) if t > 0 => Some(body.shift(t, true)?),
-            other => other,
+        let Some((new_start, new_end)) = body.marker(start, end)? else {
+            let changed = tx.execute(
+                "UPDATE djmdSongHotCueBanklist SET rb_local_deleted=1, rb_local_usn=?2, updated_at=?3
+                 WHERE ID=?1 AND rb_local_deleted=0",
+                params![slot, usn, stamp],
+            )?;
+            if changed != 1 {
+                return Err(refused("Hot cue bank changed."));
+            }
+            continue;
         };
         let changed = tx.execute(
             "UPDATE djmdSongHotCueBanklist SET InMsec=?2, OutMsec=?3,
@@ -236,13 +251,24 @@ fn transfer_cues(
             Some(Value::Integer(v)) => Ok(*v),
             _ => Err(refused("Invalid cue position.")),
         };
-        let start = body.shift(number("InMsec")?, false)?;
-        let end = match cue.column("OutMsec") {
+        let out = match cue.column("OutMsec") {
             Some(Value::Null) => None,
-            _ => {
-                let end = number("OutMsec")?;
-                Some(if end > 0 { body.shift(end, true)? } else { end })
+            _ => Some(number("OutMsec")?),
+        };
+        let Some((start, end)) = body.marker(number("InMsec")?, out)? else {
+            // A separate import simply omits this marker. Replacement retires
+            // it in the same transaction as the track and analysis changes.
+            if source == dest {
+                let changed = tx.execute(
+                    "UPDATE djmdCue SET rb_local_deleted=1, rb_local_usn=?2, updated_at=?3
+                     WHERE ID=?1 AND rb_local_deleted=0",
+                    params![cue.id, usn, stamp],
+                )?;
+                if changed != 1 {
+                    return Err(refused("The source cues changed."));
+                }
             }
+            continue;
         };
         // Old frame indexes and compressed seek offsets belong to the old
         // encoding. Use the desktop writer's unindexed cue representation.

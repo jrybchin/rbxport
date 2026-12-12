@@ -185,18 +185,79 @@ fn replace_keeps_identity_playlist_tags_and_old_assets() {
 }
 
 #[test]
-fn trim_lock_and_wrong_source_roll_back() {
+fn trims_skip_only_cut_markers_on_both_workflows() {
+    for replace in [true, false] {
+        for (start, end, expected) in [
+            // Memory cue before start and a partial loop past end.
+            (500, 3400, vec![(5, 2900, None)]),
+            // Cue exactly at start, loop ending exactly at end.
+            (900, 3500, vec![(1, 3500, Some(5500)), (5, 2900, None)]),
+            // The point at the exclusive end is not retained.
+            (0, 900, vec![(0, 2250, None)]),
+            // A loop whose start was cut must not become a shorter loop.
+            (1600, 4000, vec![]),
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            let (mut w, source, out, _) = setup(d.path());
+            let id = track_id(0);
+            let before = w.cue_rows(&id).unwrap();
+            let ImportOutcome::Added(dest) = w
+                .import_extension(&id, &source, &out, 2000, start, end, replace)
+                .unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(id == dest, replace);
+            if !replace {
+                assert_eq!(before, w.cue_rows(&id).unwrap());
+            }
+            let mut q = w.library().connection().prepare(
+                "SELECT Kind,InMsec,OutMsec FROM djmdCue WHERE ContentID=?1 AND rb_local_deleted=0 ORDER BY Kind"
+            ).unwrap();
+            let markers = q
+                .query_map([&dest], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, Option<i64>>(2)?,
+                    ))
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(markers, expected);
+        }
+    }
+}
+
+#[test]
+fn failed_analysis_write_rolls_back_trimmed_markers() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut w, source, out, _) = setup(d.path());
+    let id = track_id(0);
+    let before = w.cue_rows(&id).unwrap();
+    w.library()
+        .connection()
+        .execute_batch(
+            "CREATE TRIGGER reject_analysis BEFORE UPDATE OF AnalysisDataPath ON djmdContent
+         BEGIN SELECT RAISE(ABORT,'analysis failed'); END;",
+        )
+        .unwrap();
+    assert!(w
+        .import_extension(&id, &source, &out, 2000, 500, 3400, true)
+        .is_err());
+    assert_eq!(before, w.cue_rows(&id).unwrap());
+    assert_eq!(w.library().extension_source_id(&source).unwrap(), Some(id));
+    assert_eq!(w.library().extension_source_id(&out).unwrap(), None);
+}
+
+#[test]
+fn lock_and_wrong_source_roll_back() {
     let d = tempfile::tempdir().unwrap();
     let (mut w, source, out, _) = setup(d.path());
     let id = track_id(0);
     let before = w.cue_rows(&id).unwrap();
     for replace in [true, false] {
-        assert!(w
-            .import_extension(&id, &source, &out, 2000, 500, 4000, replace)
-            .is_err());
-        assert!(w
-            .import_extension(&id, &source, &out, 2000, 0, 3400, replace)
-            .is_err());
         assert!(w
             .import_extension(
                 &id,
@@ -219,7 +280,7 @@ fn trim_lock_and_wrong_source_roll_back() {
 }
 
 #[test]
-fn bank_loop_moves_only_on_replace_and_trim_is_atomic() {
+fn bank_loop_on_boundary_moves_and_partial_loop_is_retired() {
     let d = tempfile::tempdir().unwrap();
     let (mut w, source, out, _) = setup(d.path());
     let id = track_id(0);
@@ -239,12 +300,19 @@ fn bank_loop_moves_only_on_replace_and_trim_is_atomic() {
             )
             .unwrap()
     };
-    assert!(w
-        .import_extension(&id, &source, &out, 2000, 0, 3700, true)
-        .is_err());
-    assert_eq!(read(&w), (1500, 3900));
-    w.import_extension(&id, &source, &out, 2000, 0, 4000, true)
+    w.library().connection().execute("INSERT INTO djmdSongHotCueBanklist (ID,ContentID,InMsec,OutMsec,created_at,updated_at) VALUES('cut',?1,1500,3950,'before','before')",[&id]).unwrap();
+    w.import_extension(&id, &source, &out, 2000, 0, 3900, true)
         .unwrap();
+    let deleted: i64 = w
+        .library()
+        .connection()
+        .query_row(
+            "SELECT rb_local_deleted FROM djmdSongHotCueBanklist WHERE ID='cut'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(deleted, 1);
     assert_eq!(read(&w), (3500, 5900));
 }
 
