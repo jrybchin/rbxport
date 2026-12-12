@@ -277,7 +277,7 @@ pub fn install() {
     let dir = log_dir();
     // The combined launcher and isolated tests use only the bounded in-memory
     // log window. Never rotate or delete a stock installation's logs here.
-    let no_file = ["RBXPORT_NO_FILE_LOG", "RB_LITE_TEST", "RBXPORT_TEST"]
+    let no_file = std::env::var("RBXPORT_FILE_LOG").as_deref() != Ok("1") || ["RBXPORT_NO_FILE_LOG", "RB_LITE_TEST", "RBXPORT_TEST"]
         .iter()
         .any(|key| std::env::var(key).as_deref() == Ok("1"));
     let daily_log = || match std::fs::create_dir_all(&dir).and_then(|()| {

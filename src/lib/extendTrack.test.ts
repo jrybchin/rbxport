@@ -18,7 +18,7 @@ describe("extendIntoCollection", () => {
     const b = backend();
     const pending = new Map<string, string>();
     const result = await extendIntoCollection(b, "1", pending, () => {});
-    expect(b.extendTrack).toHaveBeenCalledWith("1");
+    expect(b.extendTrack).toHaveBeenCalledWith("1", expect.any(Function));
     expect(b.importPaths).toHaveBeenCalledWith([path]);
     expect(result).toEqual({ track, report: added });
     expect(pending.size).toBe(0);
@@ -54,6 +54,36 @@ describe("extendIntoCollection", () => {
     expect(b.extendTrack).toHaveBeenCalledTimes(1);
     expect(b.importPaths.mock.calls).toEqual([[[path]], [[path]], [[path]]]);
     expect(pending.size).toBe(0);
+  });
+
+  it("imports automatic and adjusted exports in order during the same session", async () => {
+    const b = backend();
+    const editor = async (_id: string, receive: (path: string) => void) => {
+      receive(path);
+      receive("revision.mp3");
+      return null;
+    };
+    const done = vi.fn();
+    const result = await extendIntoCollection({ ...b, extendTrack: editor }, "1", new Map(), () => {}, done);
+    expect(result?.track.id).toBe("2");
+    expect(b.importPaths.mock.calls).toEqual([[[path]], [["revision.mp3"]]]);
+    expect(done).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the export when the active library changes while the editor is open", async () => {
+    const b = backend();
+    const pending = new Map<string, string>();
+    let changed = false;
+    const editor = async (receive: (path: string) => void) => {
+      changed = true;
+      receive(path);
+      return null;
+    };
+    await expect(extendIntoCollection({ ...b, extendFile: editor }, PICK_FILE, pending, () => {
+      if (changed) throw new Error("changed");
+    })).rejects.toThrow("changed");
+    expect(b.importPaths).not.toHaveBeenCalled();
+    expect(pending.get(PICK_FILE)).toBe(path);
   });
 
   it("never imports after a render failure", async () => {
@@ -104,7 +134,7 @@ describe("extendIntoCollection", () => {
     const pending = new Map([["1", "Missing.wav"]]);
     b.confirm.mockResolvedValueOnce(false);
     await extendIntoCollection(b, "1", pending, () => {});
-    expect(b.extendTrack).toHaveBeenCalledWith("1");
+    expect(b.extendTrack).toHaveBeenCalledWith("1", expect.any(Function));
     expect(b.importPaths).toHaveBeenCalledWith([path]);
     expect(pending.size).toBe(0);
   });

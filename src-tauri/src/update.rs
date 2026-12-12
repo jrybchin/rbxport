@@ -254,6 +254,7 @@ fn managed_refusal() -> Option<AppError> {
 fn side_by_side() -> bool {
     option_env!("RBXPORT_TRACK_EXTENDER_BUILD").is_some()
         || std::env::var_os("TRACK_EXTENDER_HOME").is_some()
+        || std::env::current_exe().is_ok_and(|exe| exe.with_file_name("track-extender.json").is_file())
 }
 
 fn local_update_only() -> AppError {

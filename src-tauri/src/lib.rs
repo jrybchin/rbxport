@@ -562,7 +562,8 @@ pub fn run() {
                 window.app_handle().state::<Arc<crate::missing_files_request::Requests>>().window_closed(window.label());
             }
             if window.label() == MAIN_WINDOW && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                for label in [crate::preferences::WINDOW, crate::sync_window::WINDOW, crate::log_window::WINDOW] {
+                track_extender::stop();
+                for label in [crate::preferences::WINDOW, crate::sync_window::WINDOW, crate::log_window::WINDOW, track_extender::WINDOW] {
                     if let Some(extra) = window.app_handle().get_webview_window(label) {
                         let _ = extra.close();
                     }
@@ -850,6 +851,7 @@ pub fn run() {
                 // An update downloaded this run and waiting for the quit
                 // (Windows) is installed now, silently.
                 if matches!(event, tauri::RunEvent::Exit) {
+                    track_extender::drain();
                     crate::screen_cache::save(handle);
                     crate::update::on_exit(handle);
                 }

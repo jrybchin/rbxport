@@ -661,7 +661,7 @@ export function trackMenuFor(
   if (options.extension) {
     const at = menu.findIndex(row => row !== SEPARATOR && row.action === "analyse");
     menu.splice(at + 1, 0, {
-      label: options.extension === "busy" ? "Extending track…" : options.extension === "retry" ? "Retry extended track import" : "Extend track",
+      label: options.extension === "busy" ? "Extending track…" : options.extension === "retry" ? "Retry extended track import" : "Extend Track",
       action: options.extension === "busy" ? null : "extendTrack",
       needs: "track",
     });

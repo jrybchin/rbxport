@@ -2622,26 +2622,21 @@ function AppBody() {
     setNote({ text, failed: false, busy: true });
     try {
       const backend = await getBackend();
-      const result = await extendIntoCollection(backend, trackId, pending, () => checkExtension(epoch));
-      if (!result) {
-        setNote(current => current?.busy && current.text === text ? null : current);
-        return null;
-      }
-      if (libraryReadyEpoch.current !== epoch) throw new Error("The active library changed.");
-      try {
-        await finishImport(backend, result.report);
-      } catch (error) {
-        refuse(`Extended track imported. Refresh failed. ${errorMessage(error)}`);
-        return null;
-      }
-      if (libraryReadyEpoch.current !== epoch) throw new Error("The active library changed.");
-      report(`Extended track in All Tracks: ${result.track.title}`);
-      return result.track.id;
+      const result = await extendIntoCollection(backend, trackId, pending, () => checkExtension(epoch),
+        async (imported, title) => {
+          if (libraryReadyEpoch.current !== epoch) throw new Error("The active library changed.");
+          await finishImport(backend, imported);
+          if (libraryReadyEpoch.current === epoch) report("Extended track in All Tracks: " + title);
+        },
+        error => refuse(errorMessage(error)),
+      );
+      setNote(current => current?.busy && current.text === text ? null : current);
+      return result?.track.id ?? null;
     } catch (error) {
       const retry = pending.has(trackId) && epoch === libraryReadyEpoch.current;
       const message = !retry ? "" : trackId === PICK_FILE
-        ? "WAV saved. Use File › Extend File… to retry import. "
-        : "WAV saved. Right-click the original track to retry import. ";
+        ? "Export saved. Use File › Extend File… to retry import. "
+        : "Export saved. Right-click the original track to retry import. ";
       setNote({ text: message + errorMessage(error), failed: true, persistent: retry });
       return null;
     } finally {

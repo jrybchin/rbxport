@@ -13,11 +13,13 @@ export async function extendIntoCollection(
   trackId: string,
   pending: Map<string, string>,
   checkWritable: () => void,
+  onImported?: (report: import("@/ipc/types").ImportReport, title: string) => Promise<void>,
+  onFailure?: (error: unknown) => void,
 ) {
   checkWritable();
   let saved = pending.get(trackId);
   if (saved) {
-    const retry = await backend.confirm(`Retry importing the saved WAV?\n${saved}`, {
+    const retry = await backend.confirm(`Retry importing the saved export?\n${saved}`, {
       yes: "Retry import", no: trackId === PICK_FILE ? "Choose file…" : "Render again",
     });
     if (!retry) {
@@ -26,13 +28,39 @@ export async function extendIntoCollection(
     }
     checkWritable();
   }
-  const path = saved ?? await (trackId === PICK_FILE ? backend.extendFile() : backend.extendTrack(trackId));
-  if (path === null) return null;
-  pending.set(trackId, path);
-  checkWritable();
-  const report = await backend.importPaths([path]);
-  const track = report.tracks[0] ?? report.existing[0];
-  if (!track) throw new Error(report.skipped[0] ?? "The extended track was not added to the collection.");
-  pending.delete(trackId);
-  return { track, report };
+  // One editor can emit multiple revisions. Serialize writes, checking the
+  // original library epoch and write permissions again on every export.
+  async function add(path: string) {
+    pending.set(trackId, path);
+    checkWritable();
+    const report = await backend.importPaths([path]);
+    const track = report.tracks[0] ?? report.existing[0];
+    if (!track) throw new Error(report.skipped[0] ?? "The extended track was not added to the collection.");
+    pending.delete(trackId);
+    await onImported?.(report, track.title);
+    return { track, report };
+  }
+  if (saved) return add(saved);
+  let writes = Promise.resolve();
+  let latest: Awaited<ReturnType<typeof add>> | null = null;
+  let lastError: unknown;
+  const receive = (path: string) => {
+    writes = writes.then(async () => {
+      try {
+        latest = await add(path);
+        lastError = undefined;
+      } catch (error) {
+        lastError = error;
+        onFailure?.(error);
+      }
+    });
+  };
+  let path;
+  try {
+    path = await (trackId === PICK_FILE ? backend.extendFile(receive) : backend.extendTrack(trackId, receive));
+  } finally {
+    await writes;
+  }
+  if (lastError) throw lastError;
+  return path === null ? latest : add(path);
 }
