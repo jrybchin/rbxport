@@ -263,6 +263,8 @@ fn build_with_labels<R: Runtime>(
         released,
     )
     .build(app)?;
+    let extend_file = MenuItemBuilder::with_id("extend-file", label(labels, "Extend File…"))
+        .build(app)?;
     // The folder counterpart of Import: one dialog picks a folder and every
     // audio file under it, recursively, is added. ⇧⌘O sits beside ⌘O.
     let import_folder = menu_key(
@@ -336,6 +338,7 @@ fn build_with_labels<R: Runtime>(
     let file = SubmenuBuilder::new(app, label(labels, "File"))
         .item(&import)
         .item(&import_folder)
+        .item(&extend_file)
         .item(&import_xml)
         .item(&import_itunes)
         .separator()

@@ -6,6 +6,7 @@ it("sends every native menu label through the active translator", () => {
   const labels = nativeMenuLabels((source) => `translated:${source}`);
 
   expect(labels.File).toBe("translated:File");
+  expect(labels["Extend File…"]).toBe("translated:Extend File…");
   expect(labels.Edit).toBe("translated:Edit");
   expect(labels.Track).toBe("translated:Track");
   expect(labels["Analyze Track"]).toBe("translated:Analyze Track");
@@ -18,5 +19,5 @@ it("sends every native menu label through the active translator", () => {
   expect(labels["Analysis Lock On"]).toBe("translated:Analysis Lock On");
   expect(labels["Export a playlist to a file for music apps (*.m3u8)"])
     .toBe("translated:Export a playlist to a file for music apps (*.m3u8)");
-  expect(Object.keys(labels)).toHaveLength(61);
+  expect(Object.keys(labels)).toHaveLength(62);
 });

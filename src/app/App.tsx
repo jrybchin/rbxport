@@ -6,6 +6,7 @@ import type { ColorOwner } from "@/store/useColorNames";
 import type { DuplicateAnswer } from "@/components/DuplicateTracksDialog";
 import { dropFolders, type FolderClashAnswer } from "@/lib/folderDrop";
 import { importCollection } from "@/lib/xmlImport";
+import { extendIntoCollection, PICK_FILE } from "@/lib/extendTrack";
 import { JobQueue, slices, type JobView } from "@/lib/jobQueue";
 import { importInSlices, removeInSlices } from "@/lib/bulkJobs";
 import { INITIAL_SYNC, deckStartedPlaying, isFollowing, masterOutputOnAir, pressMaster, selectSyncMaster, toggleBeatSync, type MasterPlayback, type SyncState } from "@/lib/syncMaster";
@@ -2593,6 +2594,62 @@ function AppBody() {
     analysis.add(tracks, settings);
   });
 
+  const finishImport = useEventCallback(async (backend: Backend, imported: ImportReport) => {
+    const snapshot = await refreshPlaylistTree(backend);
+    if (!snapshot) return;
+    if (analysisPrefs.auto && imported.tracks.length > 0) analysis.add(imported.tracks);
+  });
+
+  const [extension, setExtension] = useState({ busy: false, epoch: -1, pending: new Map<string, string>() });
+  const extensionRunning = useRef(false);
+  useEffect(() => {
+    if (!menuReady) return;
+    void getBackend().then(backend => backend.setMenuEnabled({
+      "extend-file": sessionReady && !extension.busy,
+    })).catch(() => {});
+  }, [menuReady, sessionReady, extension.busy]);
+  const checkExtension = useEventCallback((epoch: number) => {
+    if (epoch !== libraryReadyEpoch.current || !sessionReady) throw new Error("The active library changed.");
+    if (readOnly) throw new Error(refusal(advancedPrefs.protectLibrary));
+  });
+  const extendTrack = useEventCallback(async (trackId: string) => {
+    if (extensionRunning.current || !requireImportReady()) return null;
+    extensionRunning.current = true;
+    const epoch = playlistTree.epoch;
+    const pending = new Map<string, string>(extension.epoch === epoch ? extension.pending : undefined);
+    const text = pending.has(trackId) ? "Importing extended track…" : "Extending track…";
+    setExtension({ ...extension, busy: true });
+    setNote({ text, failed: false, busy: true });
+    try {
+      const backend = await getBackend();
+      const result = await extendIntoCollection(backend, trackId, pending, () => checkExtension(epoch));
+      if (!result) {
+        setNote(current => current?.busy && current.text === text ? null : current);
+        return null;
+      }
+      if (libraryReadyEpoch.current !== epoch) throw new Error("The active library changed.");
+      try {
+        await finishImport(backend, result.report);
+      } catch (error) {
+        refuse(`Extended track imported. Refresh failed. ${errorMessage(error)}`);
+        return null;
+      }
+      if (libraryReadyEpoch.current !== epoch) throw new Error("The active library changed.");
+      report(`Extended track in All Tracks: ${result.track.title}`);
+      return result.track.id;
+    } catch (error) {
+      const retry = pending.has(trackId) && epoch === libraryReadyEpoch.current;
+      const message = !retry ? "" : trackId === PICK_FILE
+        ? "WAV saved. Use File › Extend File… to retry import. "
+        : "WAV saved. Right-click the original track to retry import. ";
+      setNote({ text: message + errorMessage(error), failed: true, persistent: retry });
+      return null;
+    } finally {
+      extensionRunning.current = false;
+      setExtension({ busy: false, epoch, pending });
+    }
+  });
+
   // Import from a picker: files (Import) or whole folders (Import Folder). Both
   // land the same way — pick, import, refresh the tree, queue Auto Analysis —
   // so the only difference is which native picker opens and the status wording.
@@ -2610,15 +2667,12 @@ function AppBody() {
         const already = imported.existing.length > 0 ? `; ${imported.existing.length} already in the library` : "";
         noteSkips(imported.skipped);
         report(`Imported ${imported.imported} of ${total} files${skippedTail(imported.skipped)}${already}.`);
-        await refreshPlaylistTree(backend);
-        // Auto Analysis in Preferences: what just landed goes straight into
-        // the queue, as rekordbox does unless told not to.
-        if (analysisPrefs.auto && imported.tracks.length > 0) analysis.add(imported.tracks);
+        await finishImport(backend, imported);
       } catch (e) {
         refuse(e instanceof Error ? e.message : "Those files could not be imported.");
       }
     },
-    [report, refuse, analysisPrefs.auto, analysis, noteSkips, refreshPlaylistTree],
+    [report, refuse, noteSkips, finishImport],
   );
 
   const importFromMenu = useCallback(
@@ -2687,6 +2741,10 @@ function AppBody() {
       void importFromMenu();
       return;
     }
+    if (outcome.action === "extend-file") {
+      void extendTrack(PICK_FILE);
+      return;
+    }
     if (outcome.action === "import-folder") {
       void importFolderFromMenu();
       return;
@@ -2748,7 +2806,7 @@ function AppBody() {
     }
     openPreferences("view");
   }, [
-    readOnly, advancedPrefs.protectLibrary, importFromMenu, importFolderFromMenu, importXmlFromMenu, exportXmlFromMenu, refuse,
+    readOnly, advancedPrefs.protectLibrary, importFromMenu, extendTrack, importFolderFromMenu, importXmlFromMenu, exportXmlFromMenu, refuse,
     openPreferences, checkForUpdates, prefs, viewPrefs.tempoSlider, openReport,
     editHistory, runLibraryHistory, showMissingFiles, analysisDialogOpen, changeLayout,
   ]);
@@ -3835,6 +3893,9 @@ function AppBody() {
           onTotalsChange={setListTotals}
           onSelectedTracks={reportMainSelection}
           onAnalyse={analyseSelection}
+          onExtendTrack={extendTrack}
+          extending={extension.busy || !sessionReady}
+          pendingExtensions={extension.epoch === playlistTree.epoch ? extension.pending : undefined}
           onShowInformation={showInformation}
           onShowInFinder={revealTrack}
           onRemoveFromPlaylist={removeFromPlaylist}

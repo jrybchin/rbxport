@@ -976,6 +976,10 @@ export interface TrackTableProps {
   onSelectedTracks?: (tracks: { id: string; title: string }[], source?: ViewSpec["source"]) => void;
   /** Analyse whatever is selected. */
   onAnalyse?: () => void;
+  /** The main browser can extend a single collection track. */
+  onExtendTrack?: (trackId: string) => Promise<string | null>;
+  extending?: boolean;
+  pendingExtensions?: ReadonlyMap<string, string> | undefined;
   /** Right-click actions the table cannot do itself. */
   onShowInformation?: (row: RowDto) => void;
   onShowInFinder?: (row: RowDto) => void;
@@ -1169,6 +1173,7 @@ export const TrackTable = memo(function TrackTable({
   columns: layoutColumns, onColumnMove, onColumnResize, onColumnToggle, onColumnAutoSize,
   onColumnAutoSizeAll, onFocusedRow, onDragTracks, dragging = false, onDropTracks, onDropFiles, onDragError, onRate, onComment, onReorder, onRenumber, subBrowser = false, onEditField, onEditColor, onRenameColors, onEditBlocked, seed, onFirstRows,
   libraryGeneration, pendingEdits, pendingRows = 0, onSelectedTracks, onAnalyse,
+  onExtendTrack, extending = false, pendingExtensions,
   onShowInformation, onShowInFinder, onRemoveFromPlaylist, onRemoveFromHistory, onResetPlayCount,
   onRemoveFromCollection, onAutoRelocate, onRelocate, onConvertMemoryCues, readOnly = false,
   onImportToCollection, onAnalysisLock, onAddToPlaylist, onAddToTagList, onRemoveFromTagList, onExportTrack, onReloadTag,
@@ -1580,6 +1585,12 @@ export const TrackTable = memo(function TrackTable({
   const [playlistLocate, setPlaylistLocate] = useState<{ playlist: string | null; kind?: "history"; track: string; generation: number; selection: ReadonlySet<string> } | null>(null);
   const latestSelection = useRef(selection.ids);
   useLayoutEffect(() => { latestSelection.current = selection.ids; }, [selection.ids]);
+  // Leave the DJ's current view alone if they moved on during the render.
+  const locateExtension = useEventCallback((track: string | null, original: ReadonlySet<string>) => {
+    if (track && showsCollection && latestSelection.current === original) {
+      setPlaylistLocate({ playlist: null, track, generation: libraryGeneration ?? 0, selection: original });
+    }
+  });
   const restorePlaylistTrack = useEventCallback((id: string, current: () => boolean) => locateHere(id, current));
   useEffect(() => {
     if (!playlistLocate) return;
@@ -2780,6 +2791,10 @@ export const TrackTable = memo(function TrackTable({
           rows={trackMenu.row.missing === true ? MISSING_TRACK_MENU : trackMenuFor(players, playlists, devices, {
             tagList: spec.source.kind === "tagList",
             explorer: spec.source.kind === "folder",
+            extension: onExtendTrack && onlySelected === trackMenu.row.id && spec.source.kind !== "device"
+              && !trackMenu.row.deviceSource && !hasLooseId(selection.ids)
+              ? extending ? "busy" : pendingExtensions?.has(onlySelected) ? "retry" : "ready"
+              : undefined,
           })}
           title={trackMenu.row.missing === true ? MISSING_TRACK_TITLE : undefined}
           label="Track"
@@ -2821,6 +2836,11 @@ export const TrackTable = memo(function TrackTable({
                 break;
               case "analyse":
                 runCommand("analyseSelection", { scope: listScope });
+                break;
+              case "extendTrack":
+                if (onlySelected && onExtendTrack && !extending && !readOnly) {
+                  void onExtendTrack(onlySelected).then(track => locateExtension(track, selection.ids));
+                }
                 break;
               case "showInformation":
                 onShowInformation?.(trackMenu.row);

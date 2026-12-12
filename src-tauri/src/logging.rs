@@ -275,7 +275,12 @@ pub fn install() {
     let stdout = tracing_subscriber::fmt::layer().with_writer(std::io::stdout);
 
     let dir = log_dir();
-    let file = match std::fs::create_dir_all(&dir).and_then(|()| {
+    // The combined launcher and isolated tests use only the bounded in-memory
+    // log window. Never rotate or delete a stock installation's logs here.
+    let no_file = ["RBXPORT_NO_FILE_LOG", "RB_LITE_TEST", "RBXPORT_TEST"]
+        .iter()
+        .any(|key| std::env::var(key).as_deref() == Ok("1"));
+    let daily_log = || match std::fs::create_dir_all(&dir).and_then(|()| {
         tracing_appender::rolling::Builder::new()
             .rotation(tracing_appender::rolling::Rotation::DAILY)
             .filename_prefix("rbxport")
@@ -297,6 +302,7 @@ pub fn install() {
             None
         }
     };
+    let file = if no_file { None } else { daily_log() };
 
     tracing_subscriber::registry()
         .with(filter)
@@ -304,7 +310,7 @@ pub fn install() {
         .with(file)
         .with(BufferLayer(&BUFFER))
         .init();
-    tracing::debug!(dir = %dir.display(), "logging to stdout and a daily file");
+    tracing::debug!(file_logging = !no_file, "logging ready");
     if let Some(complaint) = complaint {
         tracing::warn!("{complaint}");
     }

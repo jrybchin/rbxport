@@ -11,6 +11,7 @@ import { menuBarItem, type MenuBarItem } from "./menuBar";
 export type MenuAction =
   | "settings"
   | "import"
+  | "extend-file"
   | "import-folder"
   | "import-xml"
   | "import-itunes"
@@ -40,6 +41,7 @@ export interface MenuCommand {
 const COMMANDS: Record<string, MenuCommand> = {
   settings: { action: "settings", writes: false },
   import: { action: "import", writes: true },
+  "extend-file": { action: "extend-file", writes: true },
   "import-folder": { action: "import-folder", writes: true },
   "import-xml": { action: "import-xml", writes: true },
   "import-itunes": { action: "import-itunes", writes: true },

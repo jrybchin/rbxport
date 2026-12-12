@@ -56,6 +56,12 @@ describe("menu", () => {
     expect(resolveMenu("import", false)).toEqual({ action: "import" });
   });
 
+  it("only offers a file extension when the collection is writable", () => {
+    expect(resolveMenu("extend-file", false)).toEqual({ action: "extend-file" });
+    expect(resolveMenu("extend-file", true)).toHaveProperty("refused");
+    expect(resolveMenu("extend-file", true, true)).toHaveProperty("refused");
+  });
+
   it("treats importing a folder as the write it is", () => {
     expect(menuCommand("import-folder")?.writes).toBe(true);
     expect(resolveMenu("import-folder", true)).toEqual({

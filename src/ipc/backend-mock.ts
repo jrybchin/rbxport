@@ -3407,6 +3407,8 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     // No picker in a browser, so nothing can be chosen to import or written.
     importFiles: () => wait(null),
     importFolder: () => wait(null),
+    extendTrack: async () => { throw new Error("Extend track requires the desktop app."); },
+    extendFile: () => wait(null),
     importPaths: (paths) => wait({ imported: 0, skipped: paths.map((p) => `${p}: the mock library takes no files`), tracks: [], existing: [] }),
     // No file system in a browser: a path is its own one file.
     listImportFiles: (paths) => wait([...paths]),

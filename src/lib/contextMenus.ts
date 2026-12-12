@@ -16,6 +16,7 @@
  */
 export type TrackAction =
   | "analyse"
+  | "extendTrack"
   | "importToCollection"
   | "analysisLock"
   | "analysisUnlock"
@@ -547,6 +548,7 @@ export function deckMenu(state: DeckMenuState): readonly MenuRow<DeckAction>[] {
 /** Writes to the shared library, so rekordbox running is a refusal. */
 const WRITES: ReadonlySet<string> = new Set([
   "analyse",
+  "extendTrack",
   "importToCollection",
   "createSmartPlaylist",
   "editSmartPlaylist",
@@ -585,6 +587,7 @@ export function enabled<A extends string>(
   // having something under it that is.
   if (entry.items) return entriesOf(entry.items).some((row) => enabled(row, context));
   if (entry.action === null) return false;
+  if (entry.action === "extendTrack" && !context.hasFile) return false;
   if (context.readOnly && (WRITES.has(entry.action) || entry.action.startsWith("addToPlaylist:") || entry.action.startsWith("deviceAddToPlaylist:"))) return false;
   if (context.loose === true && entry.needs !== "loose" && entry.needs !== "file" && entry.importsLoose !== true) {
     return entry.action.startsWith("loadPlayer");
@@ -625,7 +628,7 @@ export function trackMenuFor(
   // [ASSUME: the capture is over a playlist].
   // In the Explorer, rekordbox draws no Convert Memory Cues to Hot Cues row,
   // over an imported file or a loose one [OBS 7, Winrig 2026-10-08].
-  options: { tagList?: boolean; explorer?: boolean } = {},
+  options: { tagList?: boolean; explorer?: boolean; extension?: "ready" | "busy" | "retry" | undefined } = {},
 ): readonly MenuRow<TrackAction>[] {
   const every: MenuRow<TrackAction>[] = [
     { label: "Load track to player 1", action: "loadPlayer1" },
@@ -645,7 +648,7 @@ export function trackMenuFor(
   const rows = options.explorer === true
     ? TRACK_MENU.filter((row) => row === SEPARATOR || row.action !== "convertMemoryCues")
     : TRACK_MENU;
-  return rows.map((row) => {
+  const menu = rows.map<MenuRow<TrackAction>>((row) => {
     if (row === SEPARATOR) return row;
     if (row.label === "Load" && decks.length > 0) return { ...row, items: decks };
     if (row.label === "Add To Playlist" && lists.length > 0) return { ...row, items: lists };
@@ -655,6 +658,15 @@ export function trackMenuFor(
     }
     return row;
   });
+  if (options.extension) {
+    const at = menu.findIndex(row => row !== SEPARATOR && row.action === "analyse");
+    menu.splice(at + 1, 0, {
+      label: options.extension === "busy" ? "Extending track…" : options.extension === "retry" ? "Retry extended track import" : "Extend track",
+      action: options.extension === "busy" ? null : "extendTrack",
+      needs: "track",
+    });
+  }
+  return menu;
 }
 
 /** The removals the Delete key can stand for. */

@@ -74,6 +74,20 @@ describe("TRACK_MENU", () => {
 });
 
 describe("trackMenuFor", () => {
+  it("offers Extend track only when enabled for one local library track", () => {
+    const extension = (mode: "ready" | "busy" | "retry") =>
+      entriesOf(trackMenuFor(1, [], [], { extension: mode })).find(row => /extend/i.test(row.label))!;
+    expect(entriesOf(trackMenuFor(1)).some(row => row.action === "extendTrack")).toBe(false);
+    expect(extension("ready")).toMatchObject({ label: "Extend track", action: "extendTrack" });
+    expect(enabled(extension("ready"), OPEN)).toBe(true);
+    expect(enabled(extension("ready"), { ...OPEN, loose: true })).toBe(false);
+    expect(enabled(extension("ready"), { ...OPEN, hasFile: false })).toBe(false);
+    expect(enabled(extension("ready"), { ...OPEN, readOnly: true })).toBe(false);
+    expect(enabled(extension("busy"), OPEN)).toBe(false);
+    expect(extension("retry")).toMatchObject({ label: "Retry extended track import", action: "extendTrack" });
+    expect(enabled(extension("retry"), { ...OPEN, readOnly: true })).toBe(false);
+  });
+
   const load = (players: number) =>
     entriesOf(trackMenuFor(players)).find((e) => e.label === "Load");
 

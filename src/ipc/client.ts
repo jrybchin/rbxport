@@ -366,6 +366,8 @@ async function realBackend(): Promise<Backend> {
       return invoke<ImportReport>("import_files", { paths: picked });
     },
     importPaths: (paths) => invoke<ImportReport>("import_files", { paths }),
+    extendTrack: (trackId) => invoke<string>("extend_track", { trackId }),
+    extendFile: () => invoke<string | null>("extend_file"),
     listImportFiles: (paths) => invoke<string[]>("list_import_files", { paths }),
     importPathsSlice: (paths) => invoke<ImportReport>("import_files_slice", { paths }),
     importFolderPlaylist: (path, parent, replace, at, copy) =>

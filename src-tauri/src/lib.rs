@@ -9,6 +9,7 @@ pub mod appimage_wayland;
 pub mod webkit_baseline;
 mod windowfit;
 mod file_drop;
+mod track_extender;
 mod system_dates;
 mod file_drag;
 mod startup;
@@ -658,6 +659,8 @@ pub fn run() {
             log_window::open_log_folder,
             log_window::save_log_text,
             commands::reveal_track,
+            track_extender::extend_track,
+            track_extender::extend_file,
             commands::set_master_level,
             commands::audio_devices,
             commands::set_audio_device,

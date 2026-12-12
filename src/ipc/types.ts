@@ -491,6 +491,10 @@ export interface Backend {
   importFolder(): Promise<ImportReport | null>;
   /** Adds these files to the library: the Explorer's Import To Collection. */
   importPaths(paths: string[]): Promise<ImportReport>;
+  /** Render a new WAV from a local library track. The caller owns the import. */
+  extendTrack(trackId: string): Promise<string>;
+  /** Pick a local source without adding it to the library. Null on cancellation. */
+  extendFile(): Promise<string | null>;
   /** The audio files an import of these paths would take, folders walked, none imported. */
   listImportFiles(paths: string[]): Promise<string[]>;
   /**
