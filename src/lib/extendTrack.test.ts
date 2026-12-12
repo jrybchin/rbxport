@@ -98,4 +98,14 @@ describe("extendIntoCollection", () => {
     expect(b.importPaths).toHaveBeenCalledWith([path]);
     expect(pending.size).toBe(0);
   });
+
+  it("can regenerate a missing WAV for a collection track", async () => {
+    const b = backend();
+    const pending = new Map([["1", "Missing.wav"]]);
+    b.confirm.mockResolvedValueOnce(false);
+    await extendIntoCollection(b, "1", pending, () => {});
+    expect(b.extendTrack).toHaveBeenCalledWith("1");
+    expect(b.importPaths).toHaveBeenCalledWith([path]);
+    expect(pending.size).toBe(0);
+  });
 });

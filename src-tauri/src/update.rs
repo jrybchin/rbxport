@@ -114,6 +114,9 @@ impl Updates {
     /// What the protected Windows helper said about the last update is read
     /// first: it goes to the log and to the next check (#457).
     pub fn clear_stale(app: &AppHandle) {
+        if side_by_side() {
+            return;
+        }
         let outcome = elevated_update::take_outcome();
         if let Some(failure) = previous_failure(&outcome) {
             if let Some(updates) = app.try_state::<std::sync::Arc<Updates>>() {
@@ -236,13 +239,25 @@ fn nix_refusal() -> AppError {
 /// The refusal for a copy whose updates a package manager or store installs,
 /// if this is one.
 fn managed_refusal() -> Option<AppError> {
-    if store_install() {
+    if side_by_side() {
+        Some(local_update_only())
+    } else if store_install() {
         Some(store_refusal())
     } else if nix_install() {
         Some(nix_refusal())
     } else {
         None
     }
+}
+
+// The upstream installer and its staged files belong to the stock app.
+fn side_by_side() -> bool {
+    option_env!("RBXPORT_TRACK_EXTENDER_BUILD").is_some()
+        || std::env::var_os("TRACK_EXTENDER_HOME").is_some()
+}
+
+fn local_update_only() -> AppError {
+    AppError::new(ErrorKind::ReadOnly, "Update this copy through the Track Extender build script.")
 }
 
 /// Why this build cannot replace itself, if it cannot, mirroring the refusal
@@ -365,6 +380,9 @@ pub async fn check_for_update(
     app: AppHandle,
     updates: tauri::State<'_, std::sync::Arc<Updates>>,
 ) -> AppResult<UpdateCheckDto> {
+    if side_by_side() {
+        return Err(local_update_only());
+    }
     let current_version = app.package_info().version.to_string();
     if store_install() {
         *updates.pending.lock() = None;
@@ -687,7 +705,7 @@ fn keep_staged(updates: &Updates, version: &str, path: PathBuf) {
 /// quit can run; a Linux package would prompt for a password, and stays for
 /// [`restart_to_update`].
 pub fn on_exit(app: &AppHandle) {
-    if !cfg!(windows) || store_install() {
+    if side_by_side() || !cfg!(windows) || store_install() {
         return;
     }
     let Some(updates) = app.try_state::<std::sync::Arc<Updates>>() else { return };
@@ -727,6 +745,9 @@ pub fn on_exit(app: &AppHandle) {
 /// Returns the process exit code when Windows started this binary as the
 /// protected update helper, or `None` for an ordinary application launch.
 pub fn run_elevated_helper_if_requested() -> Option<i32> {
+    if side_by_side() {
+        return None;
+    }
     elevated_update::run_if_requested()
 }
 

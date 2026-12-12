@@ -16,9 +16,14 @@ export async function extendIntoCollection(
 ) {
   checkWritable();
   let saved = pending.get(trackId);
-  if (trackId === PICK_FILE && saved) {
-    const retry = await backend.confirm(`Retry importing the saved WAV?\n${saved}`, { yes: "Retry import", no: "Choose file…" });
-    if (!retry) saved = undefined;
+  if (saved) {
+    const retry = await backend.confirm(`Retry importing the saved WAV?\n${saved}`, {
+      yes: "Retry import", no: trackId === PICK_FILE ? "Choose file…" : "Render again",
+    });
+    if (!retry) {
+      pending.delete(trackId);
+      saved = undefined;
+    }
     checkWritable();
   }
   const path = saved ?? await (trackId === PICK_FILE ? backend.extendFile() : backend.extendTrack(trackId));
