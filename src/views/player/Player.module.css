@@ -317,7 +317,7 @@
   top: auto;
   bottom: var(--s-cue-badge-top);
 }
-.player[data-flipped] .bars { top: 0; bottom: auto; }
+.player[data-flipped] .bars { top: 0; bottom: auto; padding-block: 1px; }
 
 .main {
   position: relative;
@@ -869,12 +869,13 @@
 .bars {
   position: absolute;
   bottom: 0;
-  line-height: var(--s-beat-marker-bottom);
+  line-height: calc(var(--s-beat-marker-bottom) - 2px);
   left: 0;
   /* Its own offset, so the frame loop owns `transform` alone. */
   translate: -100% 0;
   will-change: transform;
-  padding: 0 8px;
+  /* Lower the visible digits by 1px within the same clear strip. */
+  padding: 2px 8px 0;
   background: var(--c-black);
   /* Its own size, measured: it was borrowing the track title's 17px, which is
      three points bigger than the capture's. */
