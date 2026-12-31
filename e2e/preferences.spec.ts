@@ -185,6 +185,8 @@ test("the Beat Count Display counts bars, or down to the next memory cue", async
   const bars = page.getByTestId("player-bars");
   await expect(bars).toHaveText(/^\d+\.\d Bars$/);
 
+  await expect(bars).toHaveCSS("bottom", "0px");
+
   const dialog = await prefs(page);
   await dialog.getByRole("radio", { name: "Count to the next MEMORY CUE (Beats)" }).click();
   // The mock's memory cue is at 2 % of the track: ahead of a fresh load.

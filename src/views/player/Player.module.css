@@ -287,7 +287,7 @@
    line between the decks. The overview is not: the capture draws deck B's
    overview the same way up as deck A's, peaks rising from a baseline at the
    bottom, with the vocal strip over it and the position bar under it. The
-   overlays over the detail — the beat heads, the cue markers, the bar count
+   overlays over the detail — the beat heads and cue markers
    — hang from the bottom of deck B's band, further below. */
 /* The detail bitmap, upside down. A transform on the canvas rather than a
    scale inside every draw call: the drawing is where the pixel alignment work
@@ -300,8 +300,8 @@
 /* The overlays over deck B's detail hang from the bottom of the band, as the
    capture has them: the beat lines' heads start the measured distance above
    the band's bottom edge, the memory cue's triangle points up from it, the
-   hot cue's badge sits the measured distance above it, and the bar count
-   prints along the bottom. The beat lines keep a head at each end, so only
+   hot cue's badge sits the measured distance above it. The bar count
+   stays opposite the cues. The beat lines keep a head at each end, so only
    their extents swap. */
 .player[data-flipped] .beat,
 .player[data-flipped] .downbeat {
@@ -317,7 +317,7 @@
   top: auto;
   bottom: var(--s-cue-badge-top);
 }
-.player[data-flipped] .bars { top: auto; bottom: 4px; }
+.player[data-flipped] .bars { top: 0; bottom: auto; }
 
 .main {
   position: relative;
@@ -865,16 +865,16 @@
 .downbeat.firstBar,
 .detail[data-pcm] .firstBar { width: 3px; margin-left: -1px; background: var(--c-downbeat-head); }
 
-/* The bar count, sitting above the playhead in the strip the waveform leaves
-   clear at the top of the band. */
+/* Use the clear strip below the beat heads, opposite the hot cue badges. */
 .bars {
   position: absolute;
-  top: 4px;
+  bottom: 0;
+  line-height: var(--s-beat-marker-bottom);
   left: 0;
   /* Its own offset, so the frame loop owns `transform` alone. */
   translate: -100% 0;
   will-change: transform;
-  padding: 3px 8px;
+  padding: 0 8px;
   background: var(--c-black);
   /* Its own size, measured: it was borrowing the track title's 17px, which is
      three points bigger than the capture's. */

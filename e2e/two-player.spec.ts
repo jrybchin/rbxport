@@ -435,11 +435,14 @@ test("deck B reads the other way up, and its detail meets deck A's at the centre
   // The two details meet: deck A's ends where deck B's starts.
   const detailA = await box(a.getByTestId("player-detail"));
   expect(detail.y).toBeCloseTo(bottom(detailA), 0);
-  // Deck B's detail is the one drawn upside down; its overlays hang from the
-  // bottom of the band rather than the top.
-  const bars = b.getByTestId("player-bars");
-  // 4pt, not flush against the bottom edge when flipped (0bd2668, 2026-09-20).
-  await expect(bars).toHaveCSS("bottom", "4px");
+  // Keep the count opposite the cue lane on both decks, clear of the beat heads.
+  const counterA = await box(a.getByTestId("player-bars"));
+  const counterB = await box(b.getByTestId("player-bars"));
+  const margin = await token(page, "--s-beat-marker-bottom");
+  expect(bottom(counterA)).toBeCloseTo(bottom(detailA), 0);
+  expect(counterB.y).toBeCloseTo(detail.y, 0);
+  expect(counterA.height).toBeLessThanOrEqual(margin);
+  expect(counterB.height).toBeLessThanOrEqual(margin);
   const beat = b.getByTestId("player-detail").locator("span[style*='left']").first();
   const beatBox = await box(beat);
   const beatBoxA = await box(a.getByTestId("player-detail").locator("span[style*='left']").first());
